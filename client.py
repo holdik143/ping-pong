@@ -15,6 +15,7 @@ from pygame import (
     image,
     init,
     key,
+    mixer,
     time,
     transform,
 )
@@ -39,6 +40,19 @@ def load_img(filename, size, flip_x=False):
     return surf
 
 
+def load_sound(filename):
+    try:
+        if not mixer.get_init():
+            mixer.init()
+    except Exception:
+        return None
+    path = os.path.join(BASE_DIR, "sounds", filename)
+    try:
+        return mixer.Sound(path)
+    except Exception:
+        return None
+
+
 font_win = font.Font(None, 72)
 font_main = font.Font(None, 36)
 
@@ -49,6 +63,9 @@ BALL_IMG = load_img("Ball.jpg", (20, 20))
 SCORE_BAR_LEFT = load_img("ScoreBar.jpg", (350, 60))
 SCORE_BAR_RIGHT = load_img("ScoreBar.jpg", (350, 60), flip_x=True)
 ball_motion_img = load_img("BallMotion.jpg", (50, 35))
+
+WALL_HIT_SOUND = load_sound("wall_hit.wav")
+PLATFORM_HIT_SOUND = load_sound("platform_hit.wav")
 
 buffer = ""
 game_state = {}
@@ -184,6 +201,14 @@ def main():
 
             score_text = font_main.render(f"{scores[0]} : {scores[1]}", True, (255, 255, 255))
             screen.blit(score_text, score_text.get_rect(center=(WIDTH // 2, 30)))
+
+            if state.get("sound_event"):
+                if state["sound_event"] == "wall_hit":
+                    if WALL_HIT_SOUND:
+                        WALL_HIT_SOUND.play()
+                if state["sound_event"] == "platform_hit":
+                    if PLATFORM_HIT_SOUND:
+                        PLATFORM_HIT_SOUND.play()
 
             keys = key.get_pressed()
             if keys[K_w]:
