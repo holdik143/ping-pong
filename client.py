@@ -1,8 +1,12 @@
+import io
 import json
+import math
 import os
 import socket
+import struct
 import sys
 import threading
+import wave
 from pygame import (
     K_RETURN,
     K_s,
@@ -16,6 +20,7 @@ from pygame import (
     init,
     key,
     mixer,
+    quit as pygame_quit,
     time,
     transform,
 )
@@ -31,6 +36,24 @@ display.set_caption("Пінг-Понг")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
+def _make_tone_wav(freq=360.0, duration=0.07, volume=0.3):
+    sample_rate = 22050
+    n_samples = int(sample_rate * duration)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        frames = bytearray()
+        for i in range(n_samples):
+            fade = 1.0 - (i / max(1, n_samples))
+            val = math.sin(2.0 * math.pi * freq * (i / sample_rate)) * volume * fade
+            frames.extend(struct.pack("<h", int(val * 32767)))
+        wf.writeframes(frames)
+    buf.seek(0)
+    return buf
+
+
 def load_img(filename, size, flip_x=False):
     path = os.path.join(BASE_DIR, "Images", filename)
     surf = image.load(path).convert()
@@ -40,15 +63,26 @@ def load_img(filename, size, flip_x=False):
     return surf
 
 
-def load_sound(filename):
+def load_sound(filenames, fallback_freq=400.0, duration=0.07):
     try:
         if not mixer.get_init():
             mixer.init()
     except Exception:
         return None
-    path = os.path.join(BASE_DIR, "sounds", filename)
+
+    if isinstance(filenames, str):
+        filenames = [filenames]
+
+    for name in filenames:
+        path = os.path.join(BASE_DIR, "sounds", name)
+        if os.path.exists(path):
+            try:
+                return mixer.Sound(path)
+            except Exception:
+                pass
+
     try:
-        return mixer.Sound(path)
+        return mixer.Sound(_make_tone_wav(freq=fallback_freq, duration=duration, volume=0.28))
     except Exception:
         return None
 
@@ -64,13 +98,23 @@ SCORE_BAR_LEFT = load_img("ScoreBar.jpg", (350, 60))
 SCORE_BAR_RIGHT = load_img("ScoreBar.jpg", (350, 60), flip_x=True)
 ball_motion_img = load_img("BallMotion.jpg", (50, 35))
 
-WALL_HIT_SOUND = load_sound("wall_hit.wav")
-PLATFORM_HIT_SOUND = load_sound("platform_hit.wav")
+WALL_HIT_SOUND = load_sound(
+    ["sounds_Fire 2.mp3", "Fire 2.mp3", "wall_hit.wav", "wall_hit.mp3"], fallback_freq=320.0, duration=0.06
+)
+PLATFORM_HIT_SOUND = load_sound(
+    ["sounds_Fire 4.mp3", "Fire 4.mp3", "platform_hit.wav", "platform_hit.mp3"], fallback_freq=560.0, duration=0.07
+)
+GAME_OVER_SOUND = load_sound(
+    ["sounds_Game Over (1).mp3", "Game Over (1).mp3", "Game Over.mp3", "game_over.mp3", "game_over.wav"],
+    fallback_freq=220.0,
+    duration=0.35,
+)
 
 buffer = ""
 game_state = {}
 running = True
 you_winner = None
+game_over_played = False
 lock = threading.Lock()
 
 
@@ -123,7 +167,7 @@ def send_command(client, cmd):
 
 
 def main():
-    global running, you_winner, buffer, game_state
+    global running, you_winner, game_over_played, buffer, game_state
 
     start_menu(WIDTH, HEIGHT, screen)
     display.set_caption("Пінг-Понг")
@@ -150,6 +194,7 @@ def main():
                         buffer = ""
                         game_state = {}
                         you_winner = None
+                        game_over_played = False
                     my_id, client = connect_to_server()
                     if client and running:
                         threading.Thread(target=receive, args=(client,), daemon=True).start()
@@ -174,6 +219,11 @@ def main():
             screen.blit(countdown_text, countdown_text.get_rect(center=(WIDTH // 2, HEIGHT // 2)))
 
         elif winner is not None:
+            if not game_over_played:
+                game_over_played = True
+                if GAME_OVER_SOUND:
+                    GAME_OVER_SOUND.play()
+
             screen.fill((20, 20, 20))
             if you_winner is None:
                 you_winner = winner == my_id
@@ -197,6 +247,9 @@ def main():
 
             bx = int(ball["x"]) - 10
             by = int(ball["y"]) - 10
+            trail_x = int(ball["x"] - ball.get("vx", 0) * 3) - 25
+            trail_y = int(ball["y"] - ball.get("vy", 0) * 3) - 17
+            screen.blit(ball_motion_img, (trail_x, trail_y))
             screen.blit(BALL_IMG, (bx, by))
 
             score_text = font_main.render(f"{scores[0]} : {scores[1]}", True, (255, 255, 255))
@@ -224,7 +277,7 @@ def main():
             client.close()
     except OSError:
         pass
-    quit()
+    pygame_quit()
     sys.exit()
 
 
