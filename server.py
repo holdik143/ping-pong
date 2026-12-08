@@ -179,7 +179,7 @@ class GameServer:
             threading.Thread(target=self.handle_client, args=(pid,), daemon=True).start()
 
     def close_clients(self):
-        for pid in [0, 1]:
+        for pid in [0, 1]:   
             conn = self.clients[pid]
             if conn:
                 try:
