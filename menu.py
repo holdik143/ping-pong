@@ -1,5 +1,9 @@
+import io
+import math
 import os
+import struct
 import sys
+import wave
 import pygame
 from pygame import (
     K_DOWN,
@@ -28,6 +32,32 @@ BUTTONS = ["ПОЧАТИ", "НАЛАШТУВАННЯ", "ВИХІД"]
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
+def _make_beep_wav(freq=520.0, duration=0.06, volume=0.25):
+    sample_rate = 22050
+    n_samples = int(sample_rate * duration)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        frames = bytearray()
+        for i in range(n_samples):
+            fade = 1.0 - (i / max(1, n_samples))
+            val = math.sin(2.0 * math.pi * freq * (i / sample_rate)) * volume * fade
+            frames.extend(struct.pack("<h", int(val * 32767)))
+        wf.writeframes(frames)
+    buf.seek(0)
+    return buf
+
+
+def _find_sound_file(names):
+    for name in names:
+        p = os.path.join(BASE_DIR, "sounds", name)
+        if os.path.exists(p):
+            return p
+    return None
+
+
 class Button:
     def __init__(self, text, font_obj, width, height, pos, round_top=False, round_bottom=False):
         self.text = text
@@ -42,8 +72,6 @@ class Button:
     def draw(self, screen, selected=False):
         if self.text == "ПОЧАТИ":
             color = ORANGE if selected else PURPLE
-        elif self.text == "НАЛАШТУВАННЯ":
-            color = ORANGE if selected else BLUE
         else:
             color = ORANGE if selected else BLUE
 
@@ -68,31 +96,38 @@ class Button:
         screen.blit(text_surf, text_rect)
 
 
-def _init_mixer():
+def _init_choice_sound():
     try:
         if not mixer.get_init():
             mixer.init()
     except pygame.error:
         return None
-    choice_path = os.path.join(BASE_DIR, "sounds", "Menu Choice.mp3")
+
+    path = _find_sound_file(["sounds_Menu Choice.mp3", "Menu Choice.mp3", "menu_choice.mp3", "Menu Choice.wav"])
+    if path:
+        try:
+            return mixer.Sound(path)
+        except pygame.error:
+            pass
+
     try:
-        return mixer.Sound(choice_path)
-    except (pygame.error, FileNotFoundError):
+        return mixer.Sound(_make_beep_wav(freq=580.0, duration=0.05, volume=0.2))
+    except Exception:
         return None
 
 
 def play_menu_music(settings):
     if not mixer.get_init():
         return
-    music_path = os.path.join(BASE_DIR, "sounds", "menu.mp3")
+    path = _find_sound_file(["sounds_menu.mp3", "menu.mp3", "menu.wav"])
     try:
-        if settings.music_enabled:
+        if settings.music_enabled and path:
             mixer.music.set_volume(max(0.0, min(1.0, float(settings.volume))))
-            mixer.music.load(music_path)
+            mixer.music.load(path)
             mixer.music.play(-1)
-        else:
+        elif not settings.music_enabled:
             mixer.music.stop()
-    except (pygame.error, FileNotFoundError):
+    except pygame.error:
         pass
 
 
@@ -108,7 +143,7 @@ def menu_loop(screen_width, screen_height, screen, settings):
     init()
     display.set_caption("Меню")
     clock_obj = time.Clock()
-    choice_sound = _init_mixer()
+    choice_sound = _init_choice_sound()
     play_menu_music(settings)
 
     font_obj = font.Font(None, 40)
@@ -140,13 +175,15 @@ def menu_loop(screen_width, screen_height, screen, settings):
             if e.type == KEYDOWN:
                 if e.key == K_DOWN:
                     selected_index = (selected_index + 1) % len(buttons)
-                    if choice_sound:
+                    if choice_sound and settings.music_enabled:
                         choice_sound.play()
                 elif e.key == K_UP:
                     selected_index = (selected_index - 1) % len(buttons)
-                    if choice_sound:
+                    if choice_sound and settings.music_enabled:
                         choice_sound.play()
                 elif e.key == K_RETURN:
+                    if choice_sound and settings.music_enabled:
+                        choice_sound.play()
                     selected_text = buttons[selected_index].text
                     if selected_text == "ПОЧАТИ":
                         stop_music()
