@@ -1,21 +1,37 @@
-from pygame import *
+import os
 import sys
+import pygame
+from pygame import (
+    K_DOWN,
+    K_RETURN,
+    K_UP,
+    KEYDOWN,
+    QUIT,
+    Rect,
+    display,
+    draw,
+    event,
+    font,
+    init,
+    mixer,
+    time,
+)
 
 from settings import Settings, settings_loop
 
-# Кольори
 PURPLE = (142, 36, 108)
 ORANGE = (225, 108, 68)
 BLUE = (85, 118, 201)
 WHITE = (255, 255, 255)
 
 BUTTONS = ["ПОЧАТИ", "НАЛАШТУВАННЯ", "ВИХІД"]
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 class Button:
-    def __init__(self, text, font, width, height, pos, round_top=False, round_bottom=False):
+    def __init__(self, text, font_obj, width, height, pos, round_top=False, round_bottom=False):
         self.text = text
-        self.font = font
+        self.font = font_obj
         self.width = width
         self.height = height
         self.pos = pos
@@ -52,13 +68,49 @@ class Button:
         screen.blit(text_surf, text_rect)
 
 
+def _init_mixer():
+    try:
+        if not mixer.get_init():
+            mixer.init()
+    except pygame.error:
+        return None
+    choice_path = os.path.join(BASE_DIR, "sounds", "Menu Choice.mp3")
+    try:
+        return mixer.Sound(choice_path)
+    except (pygame.error, FileNotFoundError):
+        return None
+
+
+def play_menu_music(settings):
+    if not mixer.get_init():
+        return
+    music_path = os.path.join(BASE_DIR, "sounds", "menu.mp3")
+    try:
+        if settings.music_enabled:
+            mixer.music.set_volume(max(0.0, min(1.0, float(settings.volume))))
+            mixer.music.load(music_path)
+            mixer.music.play(-1)
+        else:
+            mixer.music.stop()
+    except (pygame.error, FileNotFoundError):
+        pass
+
+
+def stop_music():
+    if mixer.get_init():
+        try:
+            mixer.music.stop()
+        except pygame.error:
+            pass
+
+
 def menu_loop(screen_width, screen_height, screen, settings):
     init()
     display.set_caption("Меню")
-    clock = time.Clock()
-    mixer.init()
+    clock_obj = time.Clock()
+    choice_sound = _init_mixer()
     play_menu_music(settings)
-    MENU_CHOICE_SOUND = mixer.Sound('sounds/Menu Choice.mp3')
+
     font_obj = font.Font(None, 40)
     button_width = 400
     button_height = 70
@@ -81,47 +133,41 @@ def menu_loop(screen_width, screen_height, screen, settings):
 
         for e in event.get():
             if e.type == QUIT:
-                quit()
+                stop_music()
+                pygame.quit()
                 sys.exit()
 
             if e.type == KEYDOWN:
                 if e.key == K_DOWN:
                     selected_index = (selected_index + 1) % len(buttons)
-                    MENU_CHOICE_SOUND.play()
+                    if choice_sound:
+                        choice_sound.play()
                 elif e.key == K_UP:
                     selected_index = (selected_index - 1) % len(buttons)
-                    MENU_CHOICE_SOUND.play()
+                    if choice_sound:
+                        choice_sound.play()
                 elif e.key == K_RETURN:
-                    mixer.music.stop()
-                    if buttons[selected_index].text == 'ПОЧАТИ':
+                    selected_text = buttons[selected_index].text
+                    if selected_text == "ПОЧАТИ":
+                        stop_music()
                         return
-                    if buttons[selected_index].text == "ВИХІД":
-                        quit()
+                    if selected_text == "ВИХІД":
+                        stop_music()
+                        pygame.quit()
                         sys.exit()
-                    if buttons[selected_index].text == 'НАЛАШТУВАННЯ':
-                        WIDTH, HEIGHT = 800, 600
+                    if selected_text == "НАЛАШТУВАННЯ":
+                        settings_loop(screen, screen_width, screen_height, settings)
+                        display.set_caption("Меню")
                         play_menu_music(settings)
-                        settings_loop(screen, WIDTH, HEIGHT, settings)
 
         for i, button in enumerate(buttons):
             button.draw(screen, selected=(i == selected_index))
 
         display.flip()
-        clock.tick(60)
+        clock_obj.tick(60)
 
 
-def play_menu_music(settings):
-    if settings.music_enabled:
-        mixer.music.set_volume(settings.volume)
-        mixer.music.load('sounds/menu.mp3')
-        mixer.music.play(-1)
-
-
-def stop_music():
-    mixer.music.stop()
-
-
-def start_menu(WIDTH, HEIGHT, screen):
+def start_menu(width, height, screen):
     settings = Settings()
-    menu_loop(WIDTH, HEIGHT, screen, settings)
+    menu_loop(width, height, screen, settings)
     return settings
