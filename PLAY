@@ -1,1 +1,11 @@
+CLIENT
 
+C:\Users\puls1\AppData\Local\Python\pythoncore-3.14-64\python.exe client.py
+_____________________________________________________________________________
+
+SERVER
+
+C:\Users\puls1\AppData\Local\Python\pythoncore-3.14-64\python.exe server.py
+___________________________________________________________________________
+
+python -m pip install pygame-ce
